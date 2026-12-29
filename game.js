@@ -114,7 +114,11 @@
     strobeValue.textContent = String(state.strobeHz);
   });
 
-  window.addEventListener("resize", resizeCanvas);
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(resizeCanvas).observe(canvas);
+  } else {
+    window.addEventListener("resize", resizeCanvas);
+  }
 
   resizeCanvas();
   statusText.textContent = "Running";
