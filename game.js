@@ -3,6 +3,7 @@
   const ctx = canvas.getContext("2d");
 
   const statusText = document.getElementById("statusText");
+  const scoreText = document.getElementById("scoreText");
   const fpsText = document.getElementById("fpsText");
   const toggleBtn = document.getElementById("toggleBtn");
   const restartBtn = document.getElementById("restartBtn");
@@ -13,14 +14,20 @@
 
   const state = {
     running: true,
+    score: 0,
     angle: 0,
     shuttlePhase: 0,
     strobeHz: Number(strobeRateInput.value),
     strobeTimer: 0,
     flashAlpha: 0,
+    beamTimer: 0,
     selectedNode: 0, // 0 = Node A (left), 1 = Node B (right)
     player: { x: 0.5, y: 0.65, speed: 0.45 }, // normalized 0..1
     aim: { x: 0.5, y: 0.47 }, // normalized 0..1
+    gears: [
+      { x: 0.44, y: 0.34, rScale: 0.08, teeth: 10, angle: 0, speed: 2.2, freezeTimer: 0, safeLocked: false, color: "#b58938" },
+      { x: 0.56, y: 0.44, rScale: 0.064, teeth: 8, angle: 0, speed: -2.8, freezeTimer: 0, safeLocked: false, color: "#8f6a28" },
+    ],
     lastTime: performance.now(),
     fpsFrames: 0,
     fpsTimer: 0,
@@ -40,10 +47,33 @@
     statusText.textContent = state.running ? `Node ${state.selectedNode === 0 ? "A" : "B"}` : "Paused";
   }
 
+  function isGapAligned(angle) {
+    // Normalize angle to [0, 2*PI) and check if safe gap (at -PI/2) is near top boarding zone
+    const norm = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    return norm < 0.45 || norm > Math.PI * 2 - 0.45;
+  }
+
   function triggerShutterFlash() {
     if (!state.running) return;
     state.flashAlpha = 1;
+    state.beamTimer = 0.22;
     state.strobeTimer = 0;
+
+    // Check if aim is directed at either rotating gear
+    for (const gear of state.gears) {
+      const dist = Math.hypot(state.aim.x - gear.x, state.aim.y - gear.y);
+      if (dist <= 0.14) {
+        gear.freezeTimer = 2.5;
+        gear.safeLocked = isGapAligned(gear.angle);
+        if (gear.safeLocked) {
+          state.score += 100;
+          scoreText.textContent = `Score: ${state.score}`;
+          statusText.textContent = "Safe Gap Locked!";
+        } else {
+          statusText.textContent = "Gear Frozen";
+        }
+      }
+    }
   }
 
   function selectNode(index) {
@@ -55,14 +85,22 @@
 
   function restartGame() {
     state.running = true;
+    state.score = 0;
     state.angle = 0;
     state.shuttlePhase = 0;
     state.strobeTimer = 0;
     state.flashAlpha = 0;
+    state.beamTimer = 0;
     state.selectedNode = 0;
     state.player.x = 0.5;
     state.player.y = 0.65;
+    for (const gear of state.gears) {
+      gear.angle = 0;
+      gear.freezeTimer = 0;
+      gear.safeLocked = false;
+    }
     toggleBtn.textContent = "Pause";
+    scoreText.textContent = "Score: 0";
     statusText.textContent = "Node A";
   }
 
@@ -86,6 +124,18 @@
     state.angle += dt * 2.4;
     state.shuttlePhase += dt * 2.8;
     state.strobeTimer += dt;
+    state.beamTimer = Math.max(0, state.beamTimer - dt);
+
+    for (const gear of state.gears) {
+      if (gear.freezeTimer > 0) {
+        gear.freezeTimer = Math.max(0, gear.freezeTimer - dt);
+        if (gear.freezeTimer === 0) {
+          gear.safeLocked = false;
+        }
+      } else {
+        gear.angle += dt * gear.speed;
+      }
+    }
 
     const interval = 1 / Math.max(1, state.strobeHz);
     if (state.strobeTimer >= interval) {
@@ -128,19 +178,26 @@
     }
   }
 
-  function drawGear(cx, cy, radius, teeth, angle, color) {
+  function drawGear(cx, cy, radius, gear) {
+    // Top boarding target marker
+    ctx.beginPath();
+    ctx.arc(cx, cy - radius - 6, 4, 0, Math.PI * 2);
+    ctx.fillStyle = "#4ade80";
+    ctx.fill();
+
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(angle);
+    ctx.rotate(gear.angle);
 
-    ctx.fillStyle = color;
-    ctx.strokeStyle = "#1a120b";
-    ctx.lineWidth = 2;
+    const isFrozen = gear.freezeTimer > 0;
+    ctx.fillStyle = isFrozen ? (gear.safeLocked ? "#22c55e" : "#eab308") : gear.color;
+    ctx.strokeStyle = isFrozen ? "#ffffff" : "#1a120b";
+    ctx.lineWidth = isFrozen ? 2.5 : 2;
 
     ctx.beginPath();
-    for (let i = 0; i < teeth * 2; i++) {
+    for (let i = 0; i < gear.teeth * 2; i++) {
       const r = i % 2 === 0 ? radius : radius * 0.82;
-      const a = (i / (teeth * 2)) * Math.PI * 2;
+      const a = (i / (gear.teeth * 2)) * Math.PI * 2;
       const x = Math.cos(a) * r;
       const y = Math.sin(a) * r;
       if (i === 0) ctx.moveTo(x, y);
@@ -148,6 +205,13 @@
     }
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+
+    // Safe boarding gap arc at top (-PI/2)
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.65, -Math.PI / 2 - 0.35, -Math.PI / 2 + 0.35);
+    ctx.strokeStyle = "#4ade80";
+    ctx.lineWidth = 4;
     ctx.stroke();
 
     ctx.beginPath();
@@ -272,9 +336,10 @@
     drawLoftBackground(width, height);
 
     // Rotating gears behind looms
-    const gearR = Math.min(width, height) * 0.08;
-    drawGear(width * 0.44, height * 0.34, gearR, 10, state.angle, "#b58938");
-    drawGear(width * 0.56, height * 0.44, gearR * 0.8, 8, -state.angle * 1.25, "#8f6a28");
+    const baseSize = Math.min(width, height);
+    for (const gear of state.gears) {
+      drawGear(width * gear.x, height * gear.y, baseSize * gear.rScale, gear);
+    }
 
     // Left & Right wooden looms
     const loomW = width * 0.24;
@@ -334,6 +399,18 @@
     ctx.strokeStyle = "#facc15";
     ctx.lineWidth = 2;
     ctx.stroke();
+
+    // Strobe beam from selected shutter disc to aim target
+    if (state.beamTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(250, 204, 21, ${Math.min(1, state.beamTimer * 4)})`;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(nodeX, nodeY);
+      ctx.lineTo(ax, ay);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Strobe flash overlay
     if (state.flashAlpha > 0) {
