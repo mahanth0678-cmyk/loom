@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Loom Stroboscope</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main class="game-shell">
+    <header class="hud">
+      <h1 class="title">Loom Stroboscope</h1>
+      <div class="stats">
+        <span id="statusText">Ready</span>
+        <span id="fpsText">60 FPS</span>
+      </div>
+    </header>
+
+    <section class="stage">
+      <canvas id="gameCanvas" width="800" height="500" aria-label="Loom Stroboscope game canvas"></canvas>
+    </section>
+
+    <footer class="controls">
+      <button id="toggleBtn" type="button">Pause</button>
+      <label class="control-group" for="strobeRate">
+        Strobe Hz: <span id="strobeValue">12</span>
+        <input id="strobeRate" type="range" min="1" max="30" value="12" />
+      </label>
+    </footer>
+  </main>
+</body>
+</html>
