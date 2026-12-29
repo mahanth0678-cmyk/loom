@@ -5,8 +5,11 @@
   const statusText = document.getElementById("statusText");
   const fpsText = document.getElementById("fpsText");
   const toggleBtn = document.getElementById("toggleBtn");
+  const restartBtn = document.getElementById("restartBtn");
   const strobeRateInput = document.getElementById("strobeRate");
   const strobeValue = document.getElementById("strobeValue");
+
+  const keys = new Set();
 
   const state = {
     running: true,
@@ -15,6 +18,9 @@
     strobeHz: Number(strobeRateInput.value),
     strobeTimer: 0,
     flashAlpha: 0,
+    selectedNode: 0, // 0 = Node A (left), 1 = Node B (right)
+    player: { x: 0.5, y: 0.65, speed: 0.45 }, // normalized 0..1
+    aim: { x: 0.5, y: 0.47 }, // normalized 0..1
     lastTime: performance.now(),
     fpsFrames: 0,
     fpsTimer: 0,
@@ -28,8 +34,54 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  function togglePause() {
+    state.running = !state.running;
+    toggleBtn.textContent = state.running ? "Pause" : "Resume";
+    statusText.textContent = state.running ? `Node ${state.selectedNode === 0 ? "A" : "B"}` : "Paused";
+  }
+
+  function triggerShutterFlash() {
+    if (!state.running) return;
+    state.flashAlpha = 1;
+    state.strobeTimer = 0;
+  }
+
+  function selectNode(index) {
+    state.selectedNode = index;
+    if (state.running) {
+      statusText.textContent = `Node ${index === 0 ? "A" : "B"}`;
+    }
+  }
+
+  function restartGame() {
+    state.running = true;
+    state.angle = 0;
+    state.shuttlePhase = 0;
+    state.strobeTimer = 0;
+    state.flashAlpha = 0;
+    state.selectedNode = 0;
+    state.player.x = 0.5;
+    state.player.y = 0.65;
+    toggleBtn.textContent = "Pause";
+    statusText.textContent = "Node A";
+  }
+
   function update(dt) {
     if (!state.running) return;
+
+    // Player movement (WASD / Arrow keys)
+    let dx = 0;
+    let dy = 0;
+    if (keys.has("KeyW") || keys.has("ArrowUp")) dy -= 1;
+    if (keys.has("KeyS") || keys.has("ArrowDown")) dy += 1;
+    if (keys.has("KeyA") || keys.has("ArrowLeft")) dx -= 1;
+    if (keys.has("KeyD") || keys.has("ArrowRight")) dx += 1;
+
+    if (dx !== 0 || dy !== 0) {
+      const len = Math.hypot(dx, dy);
+      state.player.x = Math.min(0.95, Math.max(0.05, state.player.x + (dx / len) * state.player.speed * dt));
+      state.player.y = Math.min(0.88, Math.max(0.12, state.player.y + (dy / len) * state.player.speed * dt));
+    }
 
     state.angle += dt * 2.4;
     state.shuttlePhase += dt * 2.8;
@@ -235,13 +287,53 @@
     drawShuttleWeft(width * 0.17, loomY + loomH * 0.42, loomW - width * 0.06, state.shuttlePhase, "#4fd1c5");
     drawShuttleWeft(width * 0.65, loomY + loomH * 0.58, loomW - width * 0.06, -state.shuttlePhase + 1.2, "#f59e0b");
 
-    // Twin shutter discs
+    // Twin shutter discs (Node A = 0, Node B = 1)
     const discR = Math.min(width, height) * 0.11;
     drawShutterDisc(width * 0.26, height * 0.47, discR, state.angle * 1.6);
     drawShutterDisc(width * 0.74, height * 0.47, discR, -state.angle * 1.6);
 
+    // Highlight selected node
+    const nodeX = state.selectedNode === 0 ? width * 0.26 : width * 0.74;
+    const nodeY = height * 0.47;
+    ctx.beginPath();
+    ctx.arc(nodeX, nodeY, discR + 6, 0, Math.PI * 2);
+    ctx.strokeStyle = "#facc15";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
     // Two output chutes
     drawOutputChutes(width, height);
+
+    // Player & aiming reticle
+    const px = state.player.x * width;
+    const py = state.player.y * height;
+    const ax = state.aim.x * width;
+    const ay = state.aim.y * height;
+
+    ctx.strokeStyle = "rgba(79, 209, 197, 0.5)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(ax, ay);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Player marker
+    ctx.beginPath();
+    ctx.arc(px, py, 9, 0, Math.PI * 2);
+    ctx.fillStyle = "#4fd1c5";
+    ctx.fill();
+    ctx.strokeStyle = "#071316";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Aim reticle
+    ctx.beginPath();
+    ctx.arc(ax, ay, 8, 0, Math.PI * 2);
+    ctx.strokeStyle = "#facc15";
+    ctx.lineWidth = 2;
+    ctx.stroke();
 
     // Strobe flash overlay
     if (state.flashAlpha > 0) {
@@ -268,15 +360,52 @@
     requestAnimationFrame(loop);
   }
 
-  toggleBtn.addEventListener("click", () => {
-    state.running = !state.running;
-    toggleBtn.textContent = state.running ? "Pause" : "Resume";
-    statusText.textContent = state.running ? "Running" : "Paused";
-  });
+  toggleBtn.addEventListener("click", togglePause);
+  restartBtn.addEventListener("click", restartGame);
 
   strobeRateInput.addEventListener("input", (e) => {
     state.strobeHz = Number(e.target.value);
     strobeValue.textContent = String(state.strobeHz);
+  });
+
+  window.addEventListener("keydown", (e) => {
+    keys.add(e.code);
+    if (e.code === "Space") {
+      e.preventDefault();
+      triggerShutterFlash();
+    } else if (e.code === "Digit1") {
+      selectNode(0);
+    } else if (e.code === "Digit2") {
+      selectNode(1);
+    } else if (e.code === "KeyP" || e.code === "Escape") {
+      togglePause();
+    } else if (e.code === "KeyR") {
+      restartGame();
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+  });
+
+  canvas.addEventListener("mousemove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    state.aim.x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    state.aim.y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+  });
+
+  canvas.addEventListener("mousedown", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width;
+    const ny = (e.clientY - rect.top) / rect.height;
+
+    // Select node if clicked near Node A (0.26, 0.47) or Node B (0.74, 0.47)
+    if (Math.hypot(nx - 0.26, ny - 0.47) < 0.12) {
+      selectNode(0);
+    } else if (Math.hypot(nx - 0.74, ny - 0.47) < 0.12) {
+      selectNode(1);
+    }
+    triggerShutterFlash();
   });
 
   if (typeof ResizeObserver !== "undefined") {
@@ -286,6 +415,6 @@
   }
 
   resizeCanvas();
-  statusText.textContent = "Running";
+  statusText.textContent = "Node A";
   requestAnimationFrame(loop);
 })();
