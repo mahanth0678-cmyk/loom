@@ -25,8 +25,7 @@
     player: { x: 0.5, y: 0.65, speed: 0.45 }, // normalized 0..1
     aim: { x: 0.5, y: 0.47 }, // normalized 0..1
     gears: [
-      { x: 0.44, y: 0.34, rScale: 0.08, teeth: 10, angle: 0, speed: 2.2, freezeTimer: 0, safeLocked: false, color: "#b58938" },
-      { x: 0.56, y: 0.44, rScale: 0.064, teeth: 8, angle: 0, speed: -2.8, freezeTimer: 0, safeLocked: false, color: "#8f6a28" },
+      { x: 0.5, y: 0.38, rScale: 0.095, teeth: 10, angle: 0, speed: 2.0, freezeTimer: 0, safeLocked: false, color: "#b58938" },
     ],
     lastTime: performance.now(),
     fpsFrames: 0,
@@ -348,9 +347,7 @@
     drawWoodenLoom(width * 0.14, loomY, loomW, loomH, 12);
     drawWoodenLoom(width * 0.62, loomY, loomW, loomH, 12);
 
-    // Shuttle-weft systems
-    drawShuttleWeft(width * 0.17, loomY + loomH * 0.42, loomW - width * 0.06, state.shuttlePhase, "#4fd1c5");
-    drawShuttleWeft(width * 0.65, loomY + loomH * 0.58, loomW - width * 0.06, -state.shuttlePhase + 1.2, "#f59e0b");
+    // Level 1: no active thread obstacles (passive looms only)
 
     // Twin shutter discs (Node A = 0, Node B = 1)
     const discR = Math.min(width, height) * 0.11;
@@ -492,6 +489,6 @@
   }
 
   resizeCanvas();
-  statusText.textContent = "Node A";
+  statusText.textContent = "Level 1 • Node A";
   requestAnimationFrame(loop);
 })();
